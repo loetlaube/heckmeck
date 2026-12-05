@@ -1,0 +1,4 @@
+module CHikmicro {
+    header "hikmicro_bridge.h"
+    export *
+}

@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/heckmeck-core", "crates/heckmeck-bridge"]
+default-members = ["crates/heckmeck-core"]
+resolver = "3"
+
+[workspace.package]
+license = "MIT"

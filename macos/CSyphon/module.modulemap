@@ -1,0 +1,4 @@
+module CSyphon {
+    header "SyphonMetal.h"
+    export *
+}

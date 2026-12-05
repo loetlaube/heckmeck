@@ -1,0 +1,36 @@
+import CHikmicro
+import CoreGraphics
+import Foundation
+
+@main
+struct RecordingCheck {
+    static func main() throws {
+        let url = URL(fileURLWithPath: CommandLine.arguments[1])
+        let recording = try Recording(url: url)
+        precondition(recording.frameCount == 2)
+
+        let bytes = try Data(contentsOf: url)
+        for index in 0..<recording.frameCount {
+            let valid = bytes.withUnsafeBytes { input in
+                let start = input.bindMemory(to: UInt8.self).baseAddress?.advanced(by: index * RenderedFrame.frameBytes)
+                return hikmicro_check_live_frame(start, RenderedFrame.frameBytes)
+            }
+            precondition(valid, "Captured frame \(index) failed the live buffer check.")
+        }
+
+        let gray = try recording.render(at: 0, palette: .gray)
+        let iron = try recording.render(at: 1, palette: .iron)
+        check(gray, firstPixel: [211, 211, 211], hot: 22.171875, cold: 16.921875)
+        check(iron, firstPixel: [254, 154, 42], hot: 21.203125, cold: 15.8125)
+        print("Heckmeck recording test passed for both frames and palettes.")
+    }
+
+    private static func check(_ frame: RenderedFrame, firstPixel: [UInt8], hot: Double, cold: Double) {
+        precondition(frame.image.width == 256 && frame.image.height == 192)
+        guard let data = frame.image.dataProvider?.data, let summary = frame.summary else {
+            preconditionFailure("The frame must have RGB pixels and a temperature summary.")
+        }
+        precondition(Array((data as Data).prefix(3)) == firstPixel)
+        precondition(summary.hot.celsius == hot && summary.cold.celsius == cold)
+    }
+}

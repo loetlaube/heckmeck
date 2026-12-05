@@ -1,0 +1,12 @@
+[package]
+name = "heckmeck-bridge"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+heckmeck-core = { path = "../heckmeck-core" }
