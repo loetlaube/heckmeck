@@ -39,7 +39,7 @@ sh tools/build-macos-preview.sh
 open 'target/macos/Heckmeck.app'
 ```
 
-Connect the camera and click **Live Preview**. Grant camera access when macOS asks. Choose **Iron** or **Gray** in the sidebar. **Mirror Image** flips the view horizontally and starts off each time you launch the app.
+Connect the camera and click **Live Preview**. Grant camera access when macOS asks. Choose **Iron** or **Gray** in the sidebar. **Rotate 90°** turns the image clockwise with each click. **Mirror Image** flips the camera image before rotation.
 
 ## OBS and virtual camera
 
@@ -50,7 +50,7 @@ With Xcode installed, the build downloads a pinned Syphon revision on the first 
 For OBS Studio 33.0.3, select **OpenGL** under **Settings → Advanced → Video → Renderer**, then restart OBS. In this version the Syphon Client can show a solid color under Metal even after it imports the frame at full size.
 
 1. Click **Start Syphon** in Heckmeck.
-2. In OBS, add a **Syphon Client** source and select **Heckmeck Thermal**. The feed follows your palette and mirror settings at 256×192.
+2. In OBS, add a **Syphon Client** source and select **Heckmeck Thermal**. The feed follows the palette, mirror, and rotation settings at 256×192 in landscape or 192×256 in portrait.
 3. For use in another app, click **Start Virtual Camera** in OBS and select **OBS Virtual Camera** there. [OBS Virtual Camera guide](https://obsproject.com/kb/virtual-camera-guide)
 
 Live Preview and Syphon can run independently. They share one camera connection when both are on. If the camera is unplugged, Syphon stays visible in OBS and shows black until the camera reconnects. **Stop Syphon** removes the source.

@@ -38,10 +38,9 @@ private final class PreviewModel: ObservableObject {
     @Published var choosingRecording = false
     @Published var issue: Issue?
     @Published var isMirrored = false {
-        didSet {
-            if let liveFrame { publish(liveFrame) }
-        }
+        didSet { refreshSyphon() }
     }
+    @Published private(set) var rotation = ImageRotation.upright
     @Published var palette = PreviewPalette.iron {
         didSet {
             renderLiveFrame()
@@ -89,18 +88,18 @@ private final class PreviewModel: ObservableObject {
 
     var isPublishingSyphon: Bool { syphon != nil }
 
+    func rotateImage() {
+        rotation = rotation.next
+        refreshSyphon()
+    }
+
     func toggleSyphon() {
         if syphon != nil {
             syphon = nil
         } else {
             do {
-                let publisher = try SyphonPublisher(width: RenderedFrame.width, height: RenderedFrame.height)
-                syphon = publisher
-                if let liveFrame {
-                    publisher.publish(liveFrame.image, mirrored: isMirrored)
-                } else {
-                    publisher.publishIdleFrame()
-                }
+                syphon = try SyphonPublisher()
+                refreshSyphon()
             } catch {
                 issue = Issue(title: "Couldn’t start Syphon", message: error.localizedDescription)
                 return
@@ -172,7 +171,7 @@ private final class PreviewModel: ObservableObject {
 
     private func endCapture() {
         guard let camera else { return }
-        syphon?.publishIdleFrame()
+        publishIdleFrame()
         liveTask?.cancel()
         liveTask = nil
         camera.stop()
@@ -200,7 +199,7 @@ private final class PreviewModel: ObservableObject {
         } catch {
             liveFrame = nil
             liveFrameError = error.localizedDescription
-            syphon?.publishIdleFrame()
+            publishIdleFrame()
         }
         if isLivePreviewOn { renderPreview() }
     }
@@ -221,7 +220,20 @@ private final class PreviewModel: ObservableObject {
     }
 
     private func publish(_ frame: RenderedFrame) {
-        syphon?.publish(frame.image, mirrored: isMirrored)
+        guard let syphon else { return }
+        syphon.publish(frame.image, rotation: rotation, mirrored: isMirrored)
+    }
+
+    private func refreshSyphon() {
+        if let liveFrame {
+            publish(liveFrame)
+        } else {
+            publishIdleFrame()
+        }
+    }
+
+    private func publishIdleFrame() {
+        syphon?.publishIdleFrame(rotation: rotation)
     }
 }
 
@@ -299,7 +311,7 @@ private struct PreviewWindow: View {
         ZStack {
             Color(red: 0.045, green: 0.054, blue: 0.073)
             if let frame = model.frame {
-                ThermalImage(frame: frame, isMirrored: model.isMirrored)
+                ThermalImage(frame: frame, isMirrored: model.isMirrored, rotation: model.rotation)
                     .padding(22)
             } else if let problem = model.frameError {
                 VStack(spacing: 8) {
@@ -336,58 +348,66 @@ private struct PreviewWindow: View {
     }
 
     private var inspector: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            if let live = model.liveStatus {
-                liveIndicator(live)
-            } else {
-                cameraIndicator
-            }
-            Divider()
-            if let recording = model.recording, !isLive {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(recording.name)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(recording.name)
-                    Text("256 × 192 thermal preview")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let live = model.liveStatus {
+                    liveIndicator(live)
+                } else {
+                    cameraIndicator
                 }
                 Divider()
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Palette").font(.headline)
-                Picker("Palette", selection: $model.palette) {
-                    ForEach(PreviewPalette.allCases, id: \.self) { palette in
-                        Text(palette.rawValue).tag(palette)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                Toggle("Mirror Image", isOn: $model.isMirrored)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-            }
-            .disabled(model.recording == nil && !isLive && !model.isPublishingSyphon)
-
-            if model.recording != nil || isLive {
-                Divider()
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Temperatures").font(.headline)
-                    if let summary = model.frame?.summary {
-                        pointRow("Maximum", point: summary.hot, color: .orange)
-                        pointRow("Minimum", point: summary.cold, color: .cyan)
-                    } else {
-                        Text("Summary unavailable")
-                            .font(.callout)
+                if let recording = model.recording, !isLive {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(recording.name)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(recording.name)
+                        Text("\(Int(model.rotation.size.width)) × \(Int(model.rotation.size.height)) thermal preview")
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    Divider()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Palette").font(.headline)
+                    Picker("Palette", selection: $model.palette) {
+                        ForEach(PreviewPalette.allCases, id: \.self) { palette in
+                            Text(palette.rawValue).tag(palette)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    Toggle("Mirror Image", isOn: $model.isMirrored)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    Button {
+                        model.rotateImage()
+                    } label: {
+                        Label("Rotate 90°", systemImage: "rotate.right")
+                    }
+                    .help("Rotate the thermal image 90° clockwise")
+                }
+                .disabled(model.recording == nil && !isLive && !model.isPublishingSyphon)
+
+                if model.recording != nil || isLive {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Temperatures").font(.headline)
+                        if let summary = model.frame?.summary {
+                            pointRow("Maximum", point: summary.hot, color: .orange)
+                            pointRow("Minimum", point: summary.cold, color: .cyan)
+                        } else {
+                            Text("Summary unavailable")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
-            Spacer()
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(20)
         .frame(width: 232)
         .frame(maxHeight: .infinity, alignment: .topLeading)
         .background(.regularMaterial)
@@ -490,34 +510,41 @@ private struct PreviewWindow: View {
 private struct ThermalImage: View {
     let frame: RenderedFrame
     let isMirrored: Bool
+    let rotation: ImageRotation
 
     var body: some View {
         GeometryReader { geometry in
-            let scale = min(geometry.size.width / CGFloat(RenderedFrame.width),
-                            geometry.size.height / CGFloat(RenderedFrame.height))
+            let size = rotation.size
+            let scale = min(geometry.size.width / size.width, geometry.size.height / size.height)
             ZStack(alignment: .topLeading) {
                 Image(frame.image, scale: 1, label: Text("Thermal preview"))
                     .resizable()
                     .interpolation(.none)
+                    .frame(width: ImageRotation.sourceSize.width * scale,
+                           height: ImageRotation.sourceSize.height * scale)
+                    .scaleEffect(x: isMirrored ? -1 : 1, y: 1)
+                    .rotationEffect(.degrees(Double(rotation.rawValue) * 90))
+                    .position(x: size.width * scale / 2, y: size.height * scale / 2)
                 if let summary = frame.summary {
                     marker(summary.hot, color: .orange, scale: scale)
                     marker(summary.cold, color: .cyan, scale: scale)
                 }
             }
-            .frame(width: CGFloat(RenderedFrame.width) * scale, height: CGFloat(RenderedFrame.height) * scale)
+            .frame(width: size.width * scale, height: size.height * scale)
             .clipped()
-            .scaleEffect(x: isMirrored ? -1 : 1, y: 1)
             .overlay { Rectangle().strokeBorder(.white.opacity(0.15)) }
             .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
         }
     }
 
     private func marker(_ point: HikmicroPoint, color: Color, scale: CGFloat) -> some View {
-        Circle()
+        let center = CGPoint(x: CGFloat(point.x) + 0.5, y: CGFloat(point.y) + 0.5)
+            .applying(rotation.transform(mirrored: isMirrored))
+        return Circle()
             .strokeBorder(.black.opacity(0.75), lineWidth: 4)
             .overlay { Circle().strokeBorder(color, lineWidth: 2) }
             .frame(width: 13, height: 13)
-            .position(x: (CGFloat(point.x) + 0.5) * scale, y: (CGFloat(point.y) + 0.5) * scale)
+            .position(x: center.x * scale, y: center.y * scale)
             .accessibilityHidden(true)
     }
 }
