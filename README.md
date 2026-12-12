@@ -39,6 +39,13 @@ sh tools/build-macos-preview.sh
 open 'target/macos/Heckmeck.app'
 ```
 
+To install Heckmeck for your macOS user, run these commands from the repository after building. If you’re upgrading, quit Heckmeck and move the old copy in `~/Applications` to the Trash first. `ditto` merges into an existing bundle, so copying over it can leave files from the old build.
+
+```sh
+ditto target/macos/Heckmeck.app "$HOME/Applications/Heckmeck.app"
+open "$HOME/Applications/Heckmeck.app"
+```
+
 Connect the camera and click **Live Preview**. Grant camera access when macOS asks. Choose **Iron** or **Gray** in the sidebar. **Rotate 90°** turns the image clockwise with each click. **Mirror Image** flips the camera image before rotation. **Temperature Scale** overlays the selected palette with the camera’s minimum and maximum Celsius readings when available. The scale is approximate because the camera adjusts the preview brightness separately.
 
 Heckmeck remembers the palette, mirror setting, rotation, and temperature-scale toggle between launches.
