@@ -39,7 +39,7 @@ sh tools/build-macos-preview.sh
 open 'target/macos/Heckmeck.app'
 ```
 
-Connect the camera and click **Live Preview**. Grant camera access when macOS asks. Choose **Iron** or **Gray** in the sidebar. **Rotate 90°** turns the image clockwise with each click. **Mirror Image** flips the camera image before rotation.
+Connect the camera and click **Live Preview**. Grant camera access when macOS asks. Choose **Iron** or **Gray** in the sidebar. **Rotate 90°** turns the image clockwise with each click. **Mirror Image** flips the camera image before rotation. **Temperature Scale** overlays the selected palette with the camera’s minimum and maximum Celsius readings when available. The scale is approximate because the camera adjusts the preview brightness separately.
 
 ## OBS and virtual camera
 
@@ -50,7 +50,7 @@ With Xcode installed, the build downloads a pinned Syphon revision on the first 
 For OBS Studio 33.0.3, select **OpenGL** under **Settings → Advanced → Video → Renderer**, then restart OBS. In this version the Syphon Client can show a solid color under Metal even after it imports the frame at full size.
 
 1. Click **Start Syphon** in Heckmeck.
-2. In OBS, add a **Syphon Client** source and select **Heckmeck Thermal**. The feed follows the palette, mirror, and rotation settings at 256×192 in landscape or 192×256 in portrait.
+2. In OBS, add a **Syphon Client** source and select **Heckmeck Thermal**. The feed follows the palette, mirror, rotation, and scale settings. It uses 256×192 in landscape and 192×256 in portrait. Turning on **Temperature Scale** increases the feed to 1024×768 or 768×1024 so the labels stay sharp.
 3. For use in another app, click **Start Virtual Camera** in OBS and select **OBS Virtual Camera** there. [OBS Virtual Camera guide](https://obsproject.com/kb/virtual-camera-guide)
 
 Live Preview and Syphon can run independently. They share one camera connection when both are on. If the camera is unplugged, Syphon stays visible in OBS and shows black until the camera reconnects. **Stop Syphon** removes the source.

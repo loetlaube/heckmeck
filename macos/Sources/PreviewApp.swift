@@ -41,6 +41,9 @@ private final class PreviewModel: ObservableObject {
         didSet { refreshSyphon() }
     }
     @Published private(set) var rotation = ImageRotation.upright
+    @Published var showsTemperatureScale = false {
+        didSet { refreshSyphon() }
+    }
     @Published var palette = PreviewPalette.iron {
         didSet {
             renderLiveFrame()
@@ -221,7 +224,9 @@ private final class PreviewModel: ObservableObject {
 
     private func publish(_ frame: RenderedFrame) {
         guard let syphon else { return }
-        syphon.publish(frame.image, rotation: rotation, mirrored: isMirrored)
+        let scale = showsTemperatureScale ? TemperatureScale(summary: frame.summary, palette: palette) : nil
+        syphon.publish(frame.image, rotation: rotation, mirrored: isMirrored,
+                       highResolution: showsTemperatureScale, temperatureScale: scale)
     }
 
     private func refreshSyphon() {
@@ -233,7 +238,7 @@ private final class PreviewModel: ObservableObject {
     }
 
     private func publishIdleFrame() {
-        syphon?.publishIdleFrame(rotation: rotation)
+        syphon?.publishIdleFrame(rotation: rotation, highResolution: showsTemperatureScale)
     }
 }
 
@@ -311,7 +316,9 @@ private struct PreviewWindow: View {
         ZStack {
             Color(red: 0.045, green: 0.054, blue: 0.073)
             if let frame = model.frame {
-                ThermalImage(frame: frame, isMirrored: model.isMirrored, rotation: model.rotation)
+                ThermalImage(frame: frame, isMirrored: model.isMirrored, rotation: model.rotation,
+                             temperatureScale: model.showsTemperatureScale
+                                 ? TemperatureScale(summary: frame.summary, palette: model.palette) : nil)
                     .padding(22)
             } else if let problem = model.frameError {
                 VStack(spacing: 8) {
@@ -387,6 +394,10 @@ private struct PreviewWindow: View {
                         Label("Rotate 90°", systemImage: "rotate.right")
                     }
                     .help("Rotate the thermal image 90° clockwise")
+                    Toggle("Temperature Scale", isOn: $model.showsTemperatureScale)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .help("Show an approximate color scale using the camera’s minimum and maximum temperatures")
                 }
                 .disabled(model.recording == nil && !isLive && !model.isPublishingSyphon)
 
@@ -511,6 +522,7 @@ private struct ThermalImage: View {
     let frame: RenderedFrame
     let isMirrored: Bool
     let rotation: ImageRotation
+    let temperatureScale: TemperatureScale?
 
     var body: some View {
         GeometryReader { geometry in
@@ -528,6 +540,15 @@ private struct ThermalImage: View {
                 if let summary = frame.summary {
                     marker(summary.hot, color: .orange, scale: scale)
                     marker(summary.cold, color: .cyan, scale: scale)
+                }
+                if let temperatureScale {
+                    Canvas { context, _ in
+                        context.withCGContext { graphics in
+                            graphics.scaleBy(x: scale, y: scale)
+                            temperatureScale.draw(in: graphics, size: size)
+                        }
+                    }
+                    .accessibilityLabel(temperatureScale.accessibilityLabel)
                 }
             }
             .frame(width: size.width * scale, height: size.height * scale)

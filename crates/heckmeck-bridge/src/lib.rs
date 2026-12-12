@@ -28,6 +28,36 @@ enum Status {
     SummaryMarker = 4,
 }
 
+fn decode_palette(code: u32) -> Option<Palette> {
+    match code {
+        0 => Some(Palette::Gray),
+        1 => Some(Palette::Iron),
+        _ => None,
+    }
+}
+
+/// Writes the palette from lowest to highest intensity as tightly packed RGB8.
+/// # Safety
+/// `output` must address `output_len` writable bytes for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hikmicro_render_palette(
+    palette: u32,
+    output: *mut u8,
+    output_len: usize,
+) -> c_int {
+    let Some(palette) = decode_palette(palette) else {
+        return Status::InvalidArgument as c_int;
+    };
+    if output.is_null() || output_len != 256 * 3 {
+        return Status::InvalidArgument as c_int;
+    }
+
+    let levels: [u8; 256] = std::array::from_fn(|level| level as u8);
+    let pixels = palette.render(&levels);
+    unsafe { ptr::copy_nonoverlapping(pixels.as_ptr(), output, pixels.len()) };
+    Status::Ok as c_int
+}
+
 /// Checks the payload markers and rejects known sensor fill rows.
 ///
 /// # Safety
@@ -64,10 +94,8 @@ pub unsafe extern "C" fn hikmicro_render_frame(
     {
         return Status::InvalidArgument as c_int;
     }
-    let palette = match palette {
-        0 => Palette::Gray,
-        1 => Palette::Iron,
-        _ => return Status::InvalidArgument as c_int,
+    let Some(palette) = decode_palette(palette) else {
+        return Status::InvalidArgument as c_int;
     };
 
     // The caller supplies a readable frame and keeps it alive for this call.

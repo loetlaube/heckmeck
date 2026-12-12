@@ -23,6 +23,8 @@ final class SyphonPublisher {
     private let queue: any MTLCommandQueue
     private let landscape: Surface
     private let portrait: Surface
+    private let scaledLandscape: Surface
+    private let scaledPortrait: Surface
     #endif
 
     init() throws {
@@ -31,6 +33,8 @@ final class SyphonPublisher {
               let queue = device.makeCommandQueue() else { throw SyphonError.metalUnavailable }
         landscape = try Surface(device: device, size: ImageRotation.upright.size)
         portrait = try Surface(device: device, size: ImageRotation.right.size)
+        scaledLandscape = try Surface(device: device, size: ImageRotation.upright.size, magnification: 4)
+        scaledPortrait = try Surface(device: device, size: ImageRotation.right.size, magnification: 4)
         guard let server = SyphonMetalServer(name: Self.name, device: device, options: nil) else {
             throw SyphonError.couldNotStart
         }
@@ -41,14 +45,17 @@ final class SyphonPublisher {
         #endif
     }
 
-    func publish(_ image: CGImage, rotation: ImageRotation, mirrored: Bool) {
+    func publish(_ image: CGImage, rotation: ImageRotation, mirrored: Bool,
+                 highResolution: Bool, temperatureScale: TemperatureScale?) {
         #if canImport(CSyphon)
-        let surface = rotation.swapsDimensions ? portrait : landscape
+        let surface = surface(for: rotation, highResolution: highResolution)
         // Skip frames while the GPU is still reading this upload texture.
         if let status = surface.lastUpload?.status, status != .completed && status != .error { return }
         guard let command = queue.makeCommandBuffer() else { return }
         let source = ImageRotation.sourceSize
         let bitmap = surface.bitmap
+        bitmap.saveGState()
+        bitmap.scaleBy(x: surface.magnification, y: surface.magnification)
         bitmap.saveGState()
         bitmap.setBlendMode(.copy)
         bitmap.interpolationQuality = .none
@@ -58,21 +65,30 @@ final class SyphonPublisher {
         bitmap.scaleBy(x: 1, y: -1)
         bitmap.draw(image, in: CGRect(origin: .zero, size: source))
         bitmap.restoreGState()
+        temperatureScale?.draw(in: bitmap, size: rotation.size)
+        bitmap.restoreGState()
         surface.upload(to: surface.texture)
         send(surface.texture, bounds: surface.bounds, on: command)
         surface.lastUpload = command
         #endif
     }
 
-    func publishIdleFrame(rotation: ImageRotation) {
+    func publishIdleFrame(rotation: ImageRotation, highResolution: Bool) {
         #if canImport(CSyphon)
         guard let command = queue.makeCommandBuffer() else { return }
-        let surface = rotation.swapsDimensions ? portrait : landscape
+        let surface = surface(for: rotation, highResolution: highResolution)
         send(surface.idleTexture, bounds: surface.bounds, on: command)
         #endif
     }
 
     #if canImport(CSyphon)
+    private func surface(for rotation: ImageRotation, highResolution: Bool) -> Surface {
+        if highResolution {
+            return rotation.swapsDimensions ? scaledPortrait : scaledLandscape
+        }
+        return rotation.swapsDimensions ? portrait : landscape
+    }
+
     private func send(_ texture: any MTLTexture, bounds: CGRect, on command: any MTLCommandBuffer) {
         server.publish(texture, on: command, region: bounds, flipped: false)
         command.commit()
@@ -83,11 +99,12 @@ final class SyphonPublisher {
         let idleTexture: any MTLTexture
         let bitmap: CGContext
         let bounds: CGRect
+        let magnification: CGFloat
         var lastUpload: (any MTLCommandBuffer)?
 
-        init(device: any MTLDevice, size: CGSize) throws {
-            let width = Int(size.width)
-            let height = Int(size.height)
+        init(device: any MTLDevice, size: CGSize, magnification: CGFloat = 1) throws {
+            let width = Int(size.width * magnification)
+            let height = Int(size.height * magnification)
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
                                                                         height: height, mipmapped: false)
             #if arch(x86_64)
@@ -106,6 +123,7 @@ final class SyphonPublisher {
             self.idleTexture = idleTexture
             self.bitmap = bitmap
             self.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+            self.magnification = magnification
             bitmap.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
             bitmap.fill(bounds)
             upload(to: idleTexture)

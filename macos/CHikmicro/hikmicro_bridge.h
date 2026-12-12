@@ -32,6 +32,9 @@ typedef struct {
 
 bool hikmicro_check_live_frame(const uint8_t *input, size_t input_len);
 
+/* Output is the palette at all 256 intensities as tightly packed RGB8. */
+int hikmicro_render_palette(uint32_t palette, uint8_t *output, size_t output_len);
+
 /* Output is tightly packed RGB8. The caller owns all buffers. */
 int hikmicro_render_frame(const uint8_t *input, size_t input_len,
                           uint32_t palette, uint8_t *output, size_t output_len,
