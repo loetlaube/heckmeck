@@ -27,6 +27,13 @@ private final class PreviewModel: ObservableObject {
         let message: String
     }
 
+    private enum PreferenceKey {
+        static let mirror = "preview.mirror"
+        static let rotation = "preview.rotation"
+        static let temperatureScale = "preview.temperatureScale"
+        static let palette = "preview.palette"
+    }
+
     @Published private(set) var recording: Recording?
     @Published private(set) var frameIndex = 0
     @Published private(set) var frame: RenderedFrame?
@@ -37,20 +44,33 @@ private final class PreviewModel: ObservableObject {
     @Published private var syphon: SyphonPublisher?
     @Published var choosingRecording = false
     @Published var issue: Issue?
-    @Published var isMirrored = false {
-        didSet { refreshSyphon() }
-    }
-    @Published private(set) var rotation = ImageRotation.upright
-    @Published var showsTemperatureScale = false {
-        didSet { refreshSyphon() }
-    }
-    @Published var palette = PreviewPalette.iron {
+    @Published var isMirrored: Bool {
         didSet {
+            defaults.set(isMirrored, forKey: PreferenceKey.mirror)
+            refreshSyphon()
+        }
+    }
+    @Published private(set) var rotation: ImageRotation {
+        didSet {
+            defaults.set(rotation.rawValue, forKey: PreferenceKey.rotation)
+            refreshSyphon()
+        }
+    }
+    @Published var showsTemperatureScale: Bool {
+        didSet {
+            defaults.set(showsTemperatureScale, forKey: PreferenceKey.temperatureScale)
+            refreshSyphon()
+        }
+    }
+    @Published var palette: PreviewPalette {
+        didSet {
+            defaults.set(palette.rawValue, forKey: PreferenceKey.palette)
             renderLiveFrame()
             if !isLivePreviewOn { renderPreview() }
         }
     }
 
+    private let defaults: UserDefaults
     private let cameraDiscovery = NativeCamera.discoverySession()
     private var cameraObservation: NSKeyValueObservation?
     private var camera: LiveCamera?
@@ -59,7 +79,13 @@ private final class PreviewModel: ObservableObject {
     private var liveFrame: RenderedFrame?
     private var liveFrameError: String?
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        isMirrored = defaults.bool(forKey: PreferenceKey.mirror)
+        rotation = ImageRotation(rawValue: defaults.integer(forKey: PreferenceKey.rotation)) ?? .upright
+        showsTemperatureScale = defaults.bool(forKey: PreferenceKey.temperatureScale)
+        palette = defaults.string(forKey: PreferenceKey.palette).flatMap(PreviewPalette.init(rawValue:)) ?? .iron
+
         cameraObservation = cameraDiscovery.observe(\.devices) { [weak self] _, _ in
             Task { @MainActor [weak self] in self?.refreshCameraAvailability() }
         }
@@ -93,7 +119,6 @@ private final class PreviewModel: ObservableObject {
 
     func rotateImage() {
         rotation = rotation.next
-        refreshSyphon()
     }
 
     func toggleSyphon() {
