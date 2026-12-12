@@ -43,7 +43,11 @@ Connect the camera and click **Live Preview**. Grant camera access when macOS as
 
 ## OBS and virtual camera
 
-The build bundles Syphon from `/Applications/OBS.app` when a compatible framework is present. If OBS is installed elsewhere, set `HECKMECK_OBS_APP` to its app bundle path before building.
+The build looks for OBS in `/Applications/OBS.app`. If OBS is installed elsewhere, set `HECKMECK_OBS_APP` to its app bundle path before building.
+
+With Xcode installed, the build downloads a pinned Syphon revision on the first build. That revision identifies the shared frames as BGRA, which OBS's Metal renderer requires to import them. Install Xcode's Metal Toolchain component if prompted. Command Line Tools-only builds use the Syphon framework bundled with OBS.
+
+For OBS Studio 33.0.3, select **OpenGL** under **Settings → Advanced → Video → Renderer**, then restart OBS. In this version the Syphon Client can show a solid color under Metal even after it imports the frame at full size.
 
 1. Click **Start Syphon** in Heckmeck.
 2. In OBS, add a **Syphon Client** source and select **Heckmeck Thermal**. The feed follows your palette and mirror settings at 256×192.
