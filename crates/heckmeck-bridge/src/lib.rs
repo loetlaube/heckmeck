@@ -72,6 +72,26 @@ pub unsafe extern "C" fn hikmicro_check_live_frame(input: *const u8, input_len: 
     Frame::parse(bytes).is_ok_and(|frame| !frame.has_sensor_fill_rows())
 }
 
+/// Estimates a temperature code at source pixel coordinates, or returns NaN if unavailable.
+/// # Safety
+/// `input` must address `input_len` readable bytes for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hikmicro_estimate_temperature_code(
+    input: *const u8,
+    input_len: usize,
+    x: usize,
+    y: usize,
+) -> f64 {
+    if input.is_null() || input_len != FRAME_BYTES {
+        return f64::NAN;
+    }
+    let bytes = unsafe { slice::from_raw_parts(input, input_len) };
+    Frame::parse(bytes)
+        .ok()
+        .and_then(|frame| frame.estimated_temperature_code(x, y))
+        .unwrap_or(f64::NAN)
+}
+
 /// Decodes one payload and writes tightly packed RGB8 and the camera summary.
 ///
 /// # Safety

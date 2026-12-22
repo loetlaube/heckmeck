@@ -52,6 +52,8 @@ Heckmeck remembers whether Live Preview is enabled and resumes when the camera r
 
 Click **Take Snapshot** to save the current live or recorded image as a PNG in macOS Photos. The snapshot includes the current palette, rotation, mirror setting, temperature markers, and scale if enabled. Grant Photos access when macOS asks.
 
+Enable **Temperature at Pointer** in the sidebar to see an estimated Celsius reading as you move over a live or recorded image. Heckmeck remembers this setting between launches.
+
 ## OBS and virtual camera
 
 The build looks for OBS in `/Applications/OBS.app`. If OBS is installed elsewhere, set `HECKMECK_OBS_APP` to its app bundle path before building.

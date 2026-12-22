@@ -41,7 +41,7 @@ After the two marker words, the summary contains six little-endian 16-bit values
 
 Coordinates range from 0 to 1000 on each axis. Convert them to pixel indices with `round(x × 255 / 1000)` and `round(y × 191 / 1000)`. The decoder hides the summary if either point is out of range, the maximum code is zero, or the minimum code exceeds the maximum. The image is still available in these cases. The observed summary updated at about 2.5 Hz while video ran at 25 fps.
 
-The viewer displays the summary codes as Celsius using `code / 64 − 50`. For example, codes 4591 and 4226 give 21.7 °C and 16.0 °C to one decimal place, matching the temperature readouts captured in the same session. Per-pixel sensor counts require a separate calibration whose conversion is still unverified.
+The viewer displays the summary codes as Celsius using `code / 64 − 50`. For example, codes 4591 and 4226 give 21.7 °C and 16.0 °C to one decimal place, matching the temperature readouts captured in the same session. Per-pixel sensor counts require a separate calibration whose conversion is still unverified. The pointer tooltip estimates temperatures by mapping the sensor plane's count range linearly to the camera's latest reported temperature range. It omits the reading when the sensor plane has fill rows or a flat count range, or when the summary is unavailable.
 
 ## Capturing samples
 

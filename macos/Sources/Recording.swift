@@ -25,6 +25,17 @@ struct RenderedFrame {
 
     let image: CGImage
     let summary: HikmicroSummary?
+    private let bytes: Data
+    private let offset: Int
+
+    func estimatedCelsius(x: Int, y: Int) -> Double? {
+        let code = bytes.withUnsafeBytes { input in
+            hikmicro_estimate_temperature_code(
+                input.bindMemory(to: UInt8.self).baseAddress?.advanced(by: offset), Self.frameBytes, x, y
+            )
+        }
+        return code.isFinite ? code / 64 - 50 : nil
+    }
 
     static func render(_ bytes: Data, offset: Int = 0, palette: PreviewPalette) throws -> RenderedFrame {
         guard offset >= 0, offset <= bytes.count - frameBytes else { throw RecordingError.invalidLength }
@@ -48,7 +59,7 @@ struct RenderedFrame {
                 bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
                 provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
               ) else { throw RecordingError.image }
-        return RenderedFrame(image: image, summary: summary.available != 0 ? summary : nil)
+        return RenderedFrame(image: image, summary: summary.available != 0 ? summary : nil, bytes: bytes, offset: offset)
     }
 }
 

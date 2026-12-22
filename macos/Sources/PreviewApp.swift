@@ -35,6 +35,7 @@ private final class PreviewModel: ObservableObject {
         static let mirror = "preview.mirror"
         static let rotation = "preview.rotation"
         static let temperatureScale = "preview.temperatureScale"
+        static let pointerTemperature = "preview.pointerTemperature"
         static let palette = "preview.palette"
     }
 
@@ -68,6 +69,9 @@ private final class PreviewModel: ObservableObject {
             refreshSyphon()
         }
     }
+    @Published var showsPointerTemperature: Bool {
+        didSet { defaults.set(showsPointerTemperature, forKey: PreferenceKey.pointerTemperature) }
+    }
     @Published var palette: PreviewPalette {
         didSet {
             defaults.set(palette.rawValue, forKey: PreferenceKey.palette)
@@ -91,6 +95,7 @@ private final class PreviewModel: ObservableObject {
         isMirrored = defaults.bool(forKey: PreferenceKey.mirror)
         rotation = ImageRotation(rawValue: defaults.integer(forKey: PreferenceKey.rotation)) ?? .upright
         showsTemperatureScale = defaults.bool(forKey: PreferenceKey.temperatureScale)
+        showsPointerTemperature = defaults.bool(forKey: PreferenceKey.pointerTemperature)
         palette = defaults.string(forKey: PreferenceKey.palette).flatMap(PreviewPalette.init(rawValue:)) ?? .iron
     }
 
@@ -378,7 +383,8 @@ private struct PreviewWindow: View {
         ZStack {
             Color(red: 0.045, green: 0.054, blue: 0.073)
             if let frame = model.frame {
-                thermalImage(for: frame).padding(22)
+                thermalImage(for: frame, showsPointerTemperature: model.showsPointerTemperature)
+                    .padding(22)
             } else if let problem = model.frameError {
                 VStack(spacing: 8) {
                     Text(isLive ? "Live frame is unreadable" : "Frame \(model.frameIndex + 1) is unreadable")
@@ -427,10 +433,11 @@ private struct PreviewWindow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func thermalImage(for frame: RenderedFrame) -> ThermalImage {
+    private func thermalImage(for frame: RenderedFrame, showsPointerTemperature: Bool = false) -> ThermalImage {
         ThermalImage(frame: frame, isMirrored: model.isMirrored, rotation: model.rotation,
                      temperatureScale: model.showsTemperatureScale
-                         ? TemperatureScale(summary: frame.summary, palette: model.palette) : nil)
+                         ? TemperatureScale(summary: frame.summary, palette: model.palette) : nil,
+                     showsPointerTemperature: showsPointerTemperature)
     }
 
     private func saveSnapshot() {
@@ -481,29 +488,34 @@ private struct PreviewWindow: View {
                     Divider()
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Palette").font(.headline)
-                    Picker("Palette", selection: $model.palette) {
-                        ForEach(PreviewPalette.allCases, id: \.self) { palette in
-                            Text(palette.rawValue).tag(palette)
+                    Group {
+                        Text("Palette").font(.headline)
+                        Picker("Palette", selection: $model.palette) {
+                            ForEach(PreviewPalette.allCases, id: \.self) { palette in
+                                Text(palette.rawValue).tag(palette)
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        Toggle("Mirror Image", isOn: $model.isMirrored)
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                        Button {
+                            model.rotateImage()
+                        } label: {
+                            Label("Rotate 90°", systemImage: "rotate.right")
+                        }
+                        .help("Rotate the thermal image 90° clockwise")
+                        Toggle("Temperature Scale", isOn: $model.showsTemperatureScale)
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .help("Show an approximate color scale using the camera’s minimum and maximum temperatures")
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    Toggle("Mirror Image", isOn: $model.isMirrored)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                    Button {
-                        model.rotateImage()
-                    } label: {
-                        Label("Rotate 90°", systemImage: "rotate.right")
-                    }
-                    .help("Rotate the thermal image 90° clockwise")
-                    Toggle("Temperature Scale", isOn: $model.showsTemperatureScale)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .help("Show an approximate color scale using the camera’s minimum and maximum temperatures")
+                    .disabled(model.recording == nil && !isLive && !model.isPublishingSyphon)
+                    Toggle("Temperature at Pointer", isOn: $model.showsPointerTemperature)
+                        .toggleStyle(.checkbox)
+                        .help("Show the estimated Celsius temperature under the pointer")
                 }
-                .disabled(model.recording == nil && !isLive && !model.isPublishingSyphon)
 
                 if model.recording != nil || isLive {
                     Divider()
@@ -627,6 +639,7 @@ private struct ThermalImage: View {
     let isMirrored: Bool
     let rotation: ImageRotation
     let temperatureScale: TemperatureScale?
+    let showsPointerTemperature: Bool
 
     var body: some View {
         GeometryReader { geometry in
@@ -658,6 +671,11 @@ private struct ThermalImage: View {
             .frame(width: size.width * scale, height: size.height * scale)
             .clipped()
             .overlay { Rectangle().strokeBorder(.white.opacity(0.15)) }
+            .overlay {
+                if showsPointerTemperature {
+                    TemperatureHover(frame: frame, rotation: rotation, isMirrored: isMirrored, scale: scale)
+                }
+            }
             .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
         }
     }
@@ -671,5 +689,49 @@ private struct ThermalImage: View {
             .frame(width: 13, height: 13)
             .position(x: center.x * scale, y: center.y * scale)
             .accessibilityHidden(true)
+    }
+}
+
+private struct TemperatureHover: View {
+    let frame: RenderedFrame
+    let rotation: ImageRotation
+    let isMirrored: Bool
+    let scale: CGFloat
+    @ViewState private var pointer: CGPoint?
+
+    var body: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let location): pointer = location
+                case .ended: pointer = nil
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if let pointer, scale > 0,
+                   let pixel = rotation.sourcePixel(
+                       at: CGPoint(x: pointer.x / scale, y: pointer.y / scale), mirrored: isMirrored
+                   ),
+                   let celsius = frame.estimatedCelsius(x: pixel.x, y: pixel.y) {
+                    Text("≈ \(celsius, format: .number.precision(.fractionLength(1))) °C")
+                        .font(.caption.monospacedDigit())
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 5))
+                        .fixedSize()
+                        .alignmentGuide(.leading) { label in
+                            let right = pointer.x + 12
+                            return right + label.width <= rotation.size.width * scale
+                                ? -right : label.width + 12 - pointer.x
+                        }
+                        .alignmentGuide(.top) { label in
+                            let below = pointer.y + 12
+                            return below + label.height <= rotation.size.height * scale
+                                ? -below : label.height + 12 - pointer.y
+                        }
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }

@@ -32,6 +32,10 @@ typedef struct {
 
 bool hikmicro_check_live_frame(const uint8_t *input, size_t input_len);
 
+/* Estimates a temperature code at the given source pixel, or returns NaN. */
+double hikmicro_estimate_temperature_code(const uint8_t *input, size_t input_len,
+                                          size_t x, size_t y);
+
 /* Output is the palette at all 256 intensities as tightly packed RGB8. */
 int hikmicro_render_palette(uint32_t palette, uint8_t *output, size_t output_len);
 

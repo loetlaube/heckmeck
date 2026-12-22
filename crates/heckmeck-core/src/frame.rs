@@ -105,6 +105,28 @@ impl<'a> Frame<'a> {
         }
         Some(ThermalSummary { hot, cold })
     }
+
+    /// Estimates a pixel's temperature code by mapping the sensor range to the summary range.
+    pub fn estimated_temperature_code(&self, x: usize, y: usize) -> Option<f64> {
+        if x >= WIDTH || y >= HEIGHT || self.has_sensor_fill_rows() {
+            return None;
+        }
+        let summary = self.summary()?;
+        let code = self.sensor_counts().nth(y * WIDTH + x)?;
+        let (minimum, maximum) = self
+            .sensor_counts()
+            .fold((u16::MAX, u16::MIN), |(low, high), count| {
+                (low.min(count), high.max(count))
+            });
+        if minimum == maximum {
+            return None;
+        }
+        let fraction = f64::from(code - minimum) / f64::from(maximum - minimum);
+        Some(
+            f64::from(summary.cold.code)
+                + fraction * f64::from(summary.hot.code - summary.cold.code),
+        )
+    }
 }
 
 fn temperature_point(bytes: &[u8]) -> Option<TemperaturePoint> {

@@ -39,6 +39,14 @@ enum ImageRotation: Int {
         return CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: source.width, ty: 0)
             .concatenating(rotation)
     }
+
+    func sourcePixel(at point: CGPoint, mirrored: Bool) -> (x: Int, y: Int)? {
+        guard (0..<size.width).contains(point.x), (0..<size.height).contains(point.y) else { return nil }
+        // Map the displayed pixel's center so flipped edges still select the correct pixel.
+        let center = CGPoint(x: floor(point.x) + 0.5, y: floor(point.y) + 0.5)
+        let source = center.applying(transform(mirrored: mirrored).inverted())
+        return (Int(source.x), Int(source.y))
+    }
 }
 
 struct TemperatureScale {
