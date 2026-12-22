@@ -28,6 +28,7 @@ private final class PreviewModel: ObservableObject {
     }
 
     private enum PreferenceKey {
+        static let livePreview = "preview.livePreview"
         static let mirror = "preview.mirror"
         static let rotation = "preview.rotation"
         static let temperatureScale = "preview.temperatureScale"
@@ -39,7 +40,9 @@ private final class PreviewModel: ObservableObject {
     @Published private(set) var frame: RenderedFrame?
     @Published private(set) var frameError: String?
     @Published private(set) var liveStatus: LiveStatus?
-    @Published private(set) var isLivePreviewOn = false
+    @Published private(set) var wantsLivePreview: Bool {
+        didSet { defaults.set(wantsLivePreview, forKey: PreferenceKey.livePreview) }
+    }
     @Published private(set) var cameraAvailability = CameraAvailability.disconnected
     @Published private var syphon: SyphonPublisher?
     @Published var choosingRecording = false
@@ -81,11 +84,15 @@ private final class PreviewModel: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        wantsLivePreview = defaults.bool(forKey: PreferenceKey.livePreview)
         isMirrored = defaults.bool(forKey: PreferenceKey.mirror)
         rotation = ImageRotation(rawValue: defaults.integer(forKey: PreferenceKey.rotation)) ?? .upright
         showsTemperatureScale = defaults.bool(forKey: PreferenceKey.temperatureScale)
         palette = defaults.string(forKey: PreferenceKey.palette).flatMap(PreviewPalette.init(rawValue:)) ?? .iron
+    }
 
+    func activate() {
+        guard cameraObservation == nil else { return }
         cameraObservation = cameraDiscovery.observe(\.devices) { [weak self] _, _ in
             Task { @MainActor [weak self] in self?.refreshCameraAvailability() }
         }
@@ -94,7 +101,7 @@ private final class PreviewModel: ObservableObject {
 
     func open(_ url: URL) throws {
         let next = try Recording(url: url)
-        isLivePreviewOn = false
+        wantsLivePreview = false
         recording = next
         frameIndex = 0
         updateCapture()
@@ -103,18 +110,19 @@ private final class PreviewModel: ObservableObject {
 
     func startLivePreview() {
         refreshCameraAvailability()
-        guard !isLivePreviewOn, cameraAvailability == .connected else { return }
-        isLivePreviewOn = true
+        guard cameraAvailability == .connected else { return }
+        if !wantsLivePreview { wantsLivePreview = true }
         updateCapture()
         renderPreview()
     }
 
     func stopLivePreview() {
-        isLivePreviewOn = false
+        wantsLivePreview = false
         updateCapture()
         renderPreview()
     }
 
+    var isLivePreviewOn: Bool { wantsLivePreview && liveStatus != nil }
     var isPublishingSyphon: Bool { syphon != nil }
 
     func rotateImage() {
@@ -137,12 +145,14 @@ private final class PreviewModel: ObservableObject {
     }
 
     func shutdown() {
+        cameraObservation = nil
         syphon = nil
         captureEnded()
     }
 
     private func updateCapture() {
-        guard isLivePreviewOn || isPublishingSyphon, cameraAvailability != .disconnected else {
+        guard cameraObservation != nil, wantsLivePreview || isPublishingSyphon,
+              cameraAvailability != .disconnected else {
             endCapture()
             return
         }
@@ -150,6 +160,7 @@ private final class PreviewModel: ObservableObject {
         let camera = LiveCamera()
         self.camera = camera
         liveStatus = LiveStatus()
+        if isLivePreviewOn { renderPreview() }
         camera.start()
         liveTask = Task { [weak self] in
             do {
@@ -165,8 +176,13 @@ private final class PreviewModel: ObservableObject {
                 guard self.camera === camera else { return }
                 self.captureEnded()
                 let cameraError = error as? CameraError
+                if cameraError == .disconnected {
+                    // Discovery can already see the replacement connection.
+                    self.updateCapture()
+                    return
+                }
                 guard self.cameraAvailability != .disconnected,
-                      cameraError != .disconnected, cameraError != .missingCamera else { return }
+                      cameraError != .missingCamera else { return }
                 self.issue = Issue(title: "Live camera stopped", message: error.localizedDescription)
             }
         }
@@ -181,8 +197,13 @@ private final class PreviewModel: ObservableObject {
     }
 
     private func refreshCameraAvailability() {
+        guard cameraObservation != nil else { return }
         let availability = CameraAvailability(cameraDiscovery)
-        guard availability != cameraAvailability else { return }
+        if availability == cameraAvailability {
+            // A fast reconnect can leave the number of connected cameras unchanged.
+            if camera == nil, availability == .connected { updateCapture() }
+            return
+        }
         cameraAvailability = availability
         if availability == .disconnected {
             captureEnded()
@@ -192,7 +213,6 @@ private final class PreviewModel: ObservableObject {
     }
 
     private func captureEnded() {
-        isLivePreviewOn = false
         endCapture()
         renderPreview()
     }
@@ -288,11 +308,12 @@ private struct PreviewWindow: View {
         }
         .toolbar {
             Button {
-                if isLive { model.stopLivePreview() } else { model.startLivePreview() }
+                if model.wantsLivePreview { model.stopLivePreview() } else { model.startLivePreview() }
             } label: {
-                Label(isLive ? "Stop Live Preview" : "Live Preview", systemImage: isLive ? "stop.circle" : "video")
+                Label(model.wantsLivePreview ? "Stop Live Preview" : "Live Preview",
+                      systemImage: model.wantsLivePreview ? "stop.circle" : "video")
             }
-            .disabled(!isLive && !canStartLive)
+            .disabled(!model.wantsLivePreview && !canStartLive)
             Button {
                 model.choosingRecording = true
             } label: {
@@ -333,6 +354,7 @@ private struct PreviewWindow: View {
                let path = CommandLine.arguments.last, !path.hasPrefix("-") {
                 open(URL(fileURLWithPath: path))
             }
+            model.activate()
         }
         .onDisappear { model.shutdown() }
     }
@@ -366,9 +388,14 @@ private struct PreviewWindow: View {
                         .font(.system(size: 30, weight: .light))
                         .accessibilityHidden(true)
                     HStack {
-                        Button("Live Preview") { model.startLivePreview() }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(!canStartLive)
+                        if model.wantsLivePreview && model.cameraAvailability == .disconnected {
+                            Text("Waiting for the camera to reconnect…")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Button("Live Preview") { model.startLivePreview() }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(!canStartLive)
+                        }
                         Button("Open Recording…") { model.choosingRecording = true }
                     }
                 }
