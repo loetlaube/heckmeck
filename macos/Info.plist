@@ -20,6 +20,8 @@
     <string>14.0</string>
     <key>NSCameraUsageDescription</key>
     <string>Show live thermal video from your connected Mini2Plus V2.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Save thermal snapshots you take in Heckmeck to your Photos library.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>

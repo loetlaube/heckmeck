@@ -50,6 +50,8 @@ Connect the camera and click **Live Preview**. Grant camera access when macOS as
 
 Heckmeck remembers whether Live Preview is enabled and resumes when the camera reconnects, including after relaunch. Click **Stop Live Preview** or open a recording to turn off Live Preview. Heckmeck also remembers the palette, mirror setting, rotation, and temperature-scale toggle.
 
+Click **Take Snapshot** to save the current live or recorded image as a PNG in macOS Photos. The snapshot includes the current palette, rotation, mirror setting, temperature markers, and scale if enabled. Grant Photos access when macOS asks.
+
 ## OBS and virtual camera
 
 The build looks for OBS in `/Applications/OBS.app`. If OBS is installed elsewhere, set `HECKMECK_OBS_APP` to its app bundle path before building.

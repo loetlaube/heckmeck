@@ -3,6 +3,9 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
+// Use the property wrapper on SDKs whose SwiftUI macros require full Xcode.
+private typealias ViewState<Value> = State<Value>
+
 @main
 struct PreviewApp: App {
     var body: some Scene {
@@ -289,6 +292,8 @@ private final class PreviewModel: ObservableObject {
 
 private struct PreviewWindow: View {
     @StateObject private var model = PreviewModel()
+    @ViewState private var isSavingSnapshot = false
+    @ViewState private var snapshotSavedAt: Date?
 
     private var frameCount: Int { model.recording?.frameCount ?? 0 }
     private var isLive: Bool { model.isLivePreviewOn }
@@ -314,6 +319,11 @@ private struct PreviewWindow: View {
                       systemImage: model.wantsLivePreview ? "stop.circle" : "video")
             }
             .disabled(!model.wantsLivePreview && !canStartLive)
+            Button(action: saveSnapshot) {
+                Label(isSavingSnapshot ? "Saving Snapshot…" : "Take Snapshot", systemImage: "camera")
+            }
+            .disabled(model.frame == nil || isSavingSnapshot)
+            .help("Save the current thermal image to Photos")
             Button {
                 model.choosingRecording = true
             } label: {
@@ -357,16 +367,18 @@ private struct PreviewWindow: View {
             model.activate()
         }
         .onDisappear { model.shutdown() }
+        .task(id: snapshotSavedAt) {
+            guard snapshotSavedAt != nil else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { snapshotSavedAt = nil }
+        }
     }
 
     private var canvas: some View {
         ZStack {
             Color(red: 0.045, green: 0.054, blue: 0.073)
             if let frame = model.frame {
-                ThermalImage(frame: frame, isMirrored: model.isMirrored, rotation: model.rotation,
-                             temperatureScale: model.showsTemperatureScale
-                                 ? TemperatureScale(summary: frame.summary, palette: model.palette) : nil)
-                    .padding(22)
+                thermalImage(for: frame).padding(22)
             } else if let problem = model.frameError {
                 VStack(spacing: 8) {
                     Text(isLive ? "Live frame is unreadable" : "Frame \(model.frameIndex + 1) is unreadable")
@@ -402,8 +414,48 @@ private struct PreviewWindow: View {
                 .padding()
             }
         }
+        .overlay(alignment: .bottom) {
+            if snapshotSavedAt != nil {
+                Label("Saved to Photos", systemImage: "checkmark.circle.fill")
+                    .padding(8)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 12)
+                    .allowsHitTesting(false)
+            }
+        }
         .environment(\.colorScheme, .dark)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func thermalImage(for frame: RenderedFrame) -> ThermalImage {
+        ThermalImage(frame: frame, isMirrored: model.isMirrored, rotation: model.rotation,
+                     temperatureScale: model.showsTemperatureScale
+                         ? TemperatureScale(summary: frame.summary, palette: model.palette) : nil)
+    }
+
+    private func saveSnapshot() {
+        guard let frame = model.frame, !isSavingSnapshot else { return }
+        let takenAt = Date.now
+        let size = model.rotation.size
+        let renderer = ImageRenderer(content: thermalImage(for: frame)
+            .frame(width: size.width, height: size.height)
+            .environment(\.colorScheme, .dark))
+        renderer.scale = 4
+        guard let image = renderer.cgImage else {
+            model.issue = .init(title: "Couldn’t save snapshot", message: Snapshot.SaveError.encoding.localizedDescription)
+            return
+        }
+        snapshotSavedAt = nil
+        isSavingSnapshot = true
+        Task {
+            defer { isSavingSnapshot = false }
+            do {
+                try await Snapshot.save(image, takenAt: takenAt)
+                snapshotSavedAt = .now
+            } catch {
+                model.issue = .init(title: "Couldn’t save snapshot", message: error.localizedDescription)
+            }
+        }
     }
 
     private var inspector: some View {
