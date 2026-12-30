@@ -151,8 +151,8 @@ export class Preview {
     ctx.setTransform(density, 0, 0, density, 0, 0)
     ctx.save()
     ctx.translate(outWidth / 2, outHeight / 2)
-    ctx.rotate(rotation * Math.PI / 2)
     if (mirror) ctx.scale(-1, 1)
+    ctx.rotate(rotation * Math.PI / 2)
     ctx.imageSmoothingEnabled = true
     ctx.drawImage(source, -width / 2, -height / 2)
     ctx.restore()

@@ -114,14 +114,16 @@ test('matches native palette stops', () => {
   assert.deepEqual(Array.from(PALETTES.iron.subarray(255 * 4)), [255, 255, 225, 255])
 })
 
-test('reverses mirrored rotations for pointer readings', () => {
+test('mirrors the displayed image horizontally and reverses it for pointer readings', () => {
   assert.deepEqual(orientPoint(0, 0, WIDTH, HEIGHT, 1, false), [HEIGHT - 1, 0])
   for (const rotation of [0, 1, 2, 3]) {
-    for (const mirror of [false, true]) {
-      for (const point of [[0, 0], [255, 191], [97, 115], [161, 176]]) {
-        const [x, y] = orientPoint(...point, WIDTH, HEIGHT, rotation, mirror)
-        assert.deepEqual(sourcePoint(x, y, WIDTH, HEIGHT, rotation, mirror), point)
-      }
+    const displayWidth = rotation % 2 === 0 ? WIDTH : HEIGHT
+    for (const point of [[0, 0], [255, 191], [97, 115], [161, 176]]) {
+      const [x, y] = orientPoint(...point, WIDTH, HEIGHT, rotation, false)
+      const reflected = orientPoint(...point, WIDTH, HEIGHT, rotation, true)
+      assert.deepEqual(reflected, [displayWidth - 1 - x, y])
+      assert.deepEqual(sourcePoint(x, y, WIDTH, HEIGHT, rotation, false), point)
+      assert.deepEqual(sourcePoint(...reflected, WIDTH, HEIGHT, rotation, true), point)
     }
   }
 })

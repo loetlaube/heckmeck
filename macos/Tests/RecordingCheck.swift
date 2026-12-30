@@ -43,8 +43,12 @@ struct RecordingCheck {
         precondition(frame.estimatedCelsius(x: RenderedFrame.width, y: 0) == nil)
 
         for rotation in [ImageRotation.upright, .right, .upsideDown, .left] {
+            let center = CGPoint(x: CGFloat(summary.hot.x) + 0.5, y: CGFloat(summary.hot.y) + 0.5)
+            let rotated = center.applying(rotation.transform(mirrored: false))
+            let reflected = center.applying(rotation.transform(mirrored: true))
+            precondition(reflected == CGPoint(x: rotation.size.width - rotated.x, y: rotated.y),
+                         "Mirroring must flip left and right in the displayed image.")
             for mirrored in [false, true] {
-                let center = CGPoint(x: CGFloat(summary.hot.x) + 0.5, y: CGFloat(summary.hot.y) + 0.5)
                 let displayed = center.applying(rotation.transform(mirrored: mirrored))
                 guard let pixel = rotation.sourcePixel(at: displayed, mirrored: mirrored) else {
                     preconditionFailure("The rotated pixel must be inside the preview.")

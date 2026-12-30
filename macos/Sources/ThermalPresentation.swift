@@ -36,8 +36,8 @@ enum ImageRotation: Int {
         case .left: rotation = CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: source.width)
         }
         guard mirrored else { return rotation }
-        return CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: source.width, ty: 0)
-            .concatenating(rotation)
+        let mirror = CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: size.width, ty: 0)
+        return rotation.concatenating(mirror)
     }
 
     func sourcePixel(at point: CGPoint, mirrored: Bool) -> (x: Int, y: Int)? {

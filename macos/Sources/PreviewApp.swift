@@ -500,6 +500,7 @@ private struct PreviewWindow: View {
                         Toggle("Mirror Image", isOn: $model.isMirrored)
                             .toggleStyle(.switch)
                             .controlSize(.small)
+                            .help("Flip the displayed image left to right")
                         Button {
                             model.rotateImage()
                         } label: {
@@ -651,8 +652,8 @@ private struct ThermalImage: View {
                     .interpolation(.none)
                     .frame(width: ImageRotation.sourceSize.width * scale,
                            height: ImageRotation.sourceSize.height * scale)
-                    .scaleEffect(x: isMirrored ? -1 : 1, y: 1)
                     .rotationEffect(.degrees(Double(rotation.rawValue) * 90))
+                    .scaleEffect(x: isMirrored ? -1 : 1, y: 1)
                     .position(x: size.width * scale / 2, y: size.height * scale / 2)
                 if let summary = frame.summary {
                     marker(summary.hot, color: .orange, scale: scale)

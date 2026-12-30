@@ -47,7 +47,7 @@ ditto target/macos/Heckmeck.app "$HOME/Applications/Heckmeck.app"
 open "$HOME/Applications/Heckmeck.app"
 ```
 
-Connect the camera and click **Live Preview**. Grant camera access when macOS asks. Choose **Iron** or **Gray** in the sidebar. **Rotate 90°** turns the image clockwise with each click. **Mirror Image** flips the camera image before rotation. **Temperature Scale** overlays the selected palette with the camera’s minimum and maximum Celsius readings when available. The scale is approximate because the camera adjusts the preview brightness separately.
+Connect the camera and click **Live Preview**. Grant camera access when macOS asks. Choose **Iron** or **Gray** in the sidebar. **Rotate 90°** turns the image clockwise with each click. **Mirror Image** flips the displayed image left to right at any rotation. **Temperature Scale** overlays the selected palette with the camera’s minimum and maximum Celsius readings when available. The scale is approximate because the camera adjusts the preview brightness separately.
 
 Heckmeck remembers whether Live Preview is enabled and resumes when the camera reconnects, including after relaunch. Click **Stop Live Preview** or open a recording to turn off Live Preview. Heckmeck also remembers the palette, mirror setting, rotation, and temperature-scale toggle.
 

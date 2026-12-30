@@ -157,20 +157,30 @@ function makePalette(palette: Palette): Uint8Array {
 export function orientPoint(
   x: number, y: number, width: number, height: number, rotation: Rotation, mirror: boolean,
 ): [number, number] {
-  const horizontal = mirror ? width - 1 - x : x
+  let displayX: number
+  let displayY: number
   switch (rotation) {
-    case 0: return [horizontal, y]
-    case 1: return [height - 1 - y, horizontal]
-    case 2: return [width - 1 - horizontal, height - 1 - y]
-    case 3: return [y, width - 1 - horizontal]
+    case 0:
+      [displayX, displayY] = [x, y]
+      break
+    case 1:
+      [displayX, displayY] = [height - 1 - y, x]
+      break
+    case 2:
+      [displayX, displayY] = [width - 1 - x, height - 1 - y]
+      break
+    case 3:
+      [displayX, displayY] = [y, width - 1 - x]
+      break
   }
+  const displayWidth = rotation % 2 === 0 ? width : height
+  return [mirror ? displayWidth - 1 - displayX : displayX, displayY]
 }
 
 export function sourcePoint(
   x: number, y: number, width: number, height: number, rotation: Rotation, mirror: boolean,
 ): [number, number] {
-  const swapped = rotation % 2 !== 0
+  const [displayWidth, displayHeight] = rotation % 2 === 0 ? [width, height] : [height, width]
   const inverse = ((4 - rotation) % 4) as Rotation
-  const [unrotatedX, unrotatedY] = orientPoint(x, y, swapped ? height : width, swapped ? width : height, inverse, false)
-  return [mirror ? width - 1 - unrotatedX : unrotatedX, unrotatedY]
+  return orientPoint(mirror ? displayWidth - 1 - x : x, y, displayWidth, displayHeight, inverse, false)
 }
