@@ -89,6 +89,8 @@ For OBS, click **Hide controls** to show the preview against black across the br
 
 Run `npm test` from `web` to check the decoder, palette, and orientation against the shared raw fixture.
 
+To publish the web app, select **GitHub Actions** as the source under **Settings → Pages**. The **Deploy Heckmeck Web** workflow tests and builds the app and publishes `web/dist` when the web app or sample changes on `main`. You can also run it from the Actions tab.
+
 ## Project layout
 
 - [`crates/heckmeck-core`](crates/heckmeck-core) contains the portable frame decoder, palettes, and command-line renderer.
