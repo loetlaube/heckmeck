@@ -1,3 +1,4 @@
+import { estimateLiveSensor } from './live-sensor.ts'
 import { decodeLiveSummary } from './live-thermal.ts'
 import {
   DEVICE_MARKER_ROW, PACKED_HEIGHT, PREVIEW_FIRST_ROW, PREVIEW_ROWS, SUMMARY_ROW,
@@ -116,7 +117,8 @@ export function cameraError(error: unknown): string {
 
 export class PackedPreviewReader {
   private readonly luma = new Uint8Array(WIDTH * PREVIEW_ROWS * 2)
-  private planarBuffer = new Uint8Array(0)
+  private readonly planarBuffers = [new Uint8Array(0), new Uint8Array(0)]
+  private nextBuffer = 0
   private usePlanar = typeof VideoFrame !== 'undefined'
   private readonly context: CanvasRenderingContext2D
 
@@ -154,15 +156,18 @@ export class PackedPreviewReader {
       const format = frame.format
       if (!visible || visible.width !== WIDTH || visible.height !== PACKED_HEIGHT ||
           !['I420', 'I420A', 'I422', 'I444', 'NV12'].includes(format ?? '')) return
-      const firstRow = DEVICE_MARKER_ROW - 1
       const options = {
-        rect: { x: visible.x, y: visible.y + firstRow, width: WIDTH, height: SUMMARY_ROW + 2 - firstRow },
+        rect: { x: visible.x, y: visible.y, width: WIDTH, height: SUMMARY_ROW + 2 },
       }
       const size = frame.allocationSize(options)
-      if (this.planarBuffer.length < size) this.planarBuffer = new Uint8Array(size)
-      const buffer = this.planarBuffer
+      // The displayed frame can still answer pointer events while the next
+      // asynchronous copy is filling this reader's other buffer.
+      const slot = this.nextBuffer
+      this.nextBuffer = (slot + 1) % this.planarBuffers.length
+      let buffer = this.planarBuffers[slot]
+      if (buffer.length < size) buffer = this.planarBuffers[slot] = new Uint8Array(size)
       const [y, u, v] = await frame.copyTo(buffer, options)
-      const readLow = (x: number, row: number) => buffer[y.offset + (row - firstRow) * y.stride + x]
+      const readLow = (x: number, row: number) => buffer[y.offset + row * y.stride + x]
       const luma = unpackWebcamLuma(
         (row, column) => readLow(column, PREVIEW_FIRST_ROW + row),
         this.luma,
@@ -178,15 +183,17 @@ export class PackedPreviewReader {
           return buffer[plane.offset + row * plane.stride + (x >> 1)]
         }
       const subsampled = format !== 'I422'
-      const summaryRow = SUMMARY_ROW - firstRow
-      const chromaRow = subsampled ? summaryRow / 2 : summaryRow
+      const chromaRow = subsampled ? SUMMARY_ROW / 2 : SUMMARY_ROW
       const low = Uint8Array.from({ length: 8 }, (_, x) => readLow(x, SUMMARY_ROW))
       const high = Uint8Array.from({ length: 8 }, (_, x) => readHigh(x, chromaRow))
       if (high[0] === 128 && high[1] === 119) {
-        const padding = y.offset + (summaryRow + 1) * y.stride
+        const padding = y.offset + (SUMMARY_ROW + 1) * y.stride
         if (buffer.subarray(padding, padding + 8).some((value) => value !== 0)) return { luma }
       }
-      return { luma, summary: decodeLiveSummary(low, high, subsampled) }
+      const decoded = decodeLiveSummary(low, high, subsampled)
+      if (!decoded) return { luma }
+      const { summary, chroma } = decoded
+      return { luma, summary, estimateTemperature: estimateLiveSensor(summary, readLow, readHigh, chroma, subsampled) }
     } finally {
       frame.close()
     }

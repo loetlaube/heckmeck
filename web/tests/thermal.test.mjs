@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { estimateLiveSensor } from '../src/live-sensor.ts'
 import { decodeLiveSummary } from '../src/live-thermal.ts'
 import {
   celsius, decodeRawFrame, FRAME_BYTES, HEIGHT, orientPoint, PALETTES, sourcePoint, unpackWebcamLuma, WIDTH,
@@ -57,13 +58,13 @@ test('recovers live temperature endpoints with their conversion uncertainty', ()
     const native = decodeRawFrame(frame).summary
     const luma = Uint8Array.from({ length: 8 }, (_, word) => frame[0x2a800 + word * 2])
     const chroma = Uint8Array.from({ length: 8 }, (_, word) => frame[0x2a801 + word * 2])
-    assert.deepEqual(decodeLiveSummary(luma, chroma, false), native)
-    assert.deepEqual(decodeLiveSummary(luma, chroma, true), native)
+    assert.deepEqual(decodeLiveSummary(luma, chroma, false)?.summary, native)
+    assert.deepEqual(decodeLiveSummary(luma, chroma, true)?.summary, native)
 
     const macos = chroma.map((byte, word) => word < 2 ? byte : (chroma[word - 2] + 3 * byte + 2) >> 2)
     const vertical = chroma.map((byte) => (byte + 1) >> 1)
     for (const converted of [macos, vertical]) {
-      const live = decodeLiveSummary(luma, converted, true)
+      const live = decodeLiveSummary(luma, converted, true)?.summary
       assert.ok(live)
       for (const endpoint of ['hot', 'cold']) {
         const [low, high] = live[endpoint].codeRange ?? [live[endpoint].code, live[endpoint].code]
@@ -79,6 +80,32 @@ test('recovers live temperature endpoints with their conversion uncertainty', ()
     assert.equal(decodeLiveSummary(luma, new Uint8Array(8).fill(128), true), undefined)
     luma[0] = 0
     assert.equal(decodeLiveSummary(luma, macos, true), undefined)
+  }
+})
+
+test('live pointer estimates track raw sensor counts through chroma conversion', () => {
+  for (let frameIndex = 0; frameIndex < 2; frameIndex++) {
+    const start = frameIndex * FRAME_BYTES
+    const payload = raw.subarray(start, start + FRAME_BYTES)
+    const frame = decodeRawFrame(payload)
+    const low = (x, y) => payload[(y * WIDTH + x) * 2]
+    const high = (x, y) => payload[(y * WIDTH + x) * 2 + 1]
+    const macos = (x, row) => x < 2 ? high(x, row * 2) :
+      (high(x - 2, row * 2) + 3 * high(x, row * 2) + 2) >> 2
+    const vertical = (x, row) => (high(x, row * 2) + high(x, row * 2 + 1) + 1) >> 1
+    const direct = estimateLiveSensor(frame.summary, low, high, 'direct', false)
+    const horizontalFilter = estimateLiveSensor(frame.summary, low, macos, 'macos', true)
+    const verticalFilter = estimateLiveSensor(frame.summary, low, vertical, 'vertical', true)
+
+    for (const [x, y] of [[0, 0], [255, 191], [97, 115], [161, 176], [40, 20], [220, 121]]) {
+      const native = frame.estimateTemperature(x, y)
+      assert.equal(direct(x, y), native)
+      assert.ok(Math.abs(horizontalFilter(x, y) - native) < 0.15)
+      assert.ok(Math.abs(verticalFilter(x, y) - native) < 0.15)
+    }
+
+    const blank = estimateLiveSensor(frame.summary, () => 0, () => 0, 'direct', false)
+    assert.equal(blank(10, 10), undefined)
   }
 })
 

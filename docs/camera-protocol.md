@@ -45,6 +45,8 @@ The viewer displays the summary codes as Celsius using `code / 64 − 50`. For e
 
 Chromium on macOS exposes the tested camera as 256×344 NV12. Luminance preserves the low bytes of the summary words on row 340. In that capture path, NV12 keeps the upper row's chroma and filters each channel horizontally with `round((previous + 3 × current) / 4)`. The first sample of each channel preserves its marker byte. The web decoder inverts the filter and checks the resulting codes and coordinates. When two high bytes are possible, the resulting temperatures differ by 4 °C. Heckmeck displays their midpoint as an estimate and omits markers whose positions are ambiguous.
 
+The web pointer estimate uses the sensor plane's luminance bytes and the chroma data available in the browser. When chroma was subsampled, nearby sensor counts guide high-byte reconstruction. The estimate maps those recovered counts across the live temperature range and can be less accurate near sharp temperature boundaries.
+
 ## Capturing samples
 
 Use the [capture probe](../tools/capture.swift) to save native payloads independently of the viewer. The output is a concatenation of packed frames.

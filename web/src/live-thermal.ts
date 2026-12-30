@@ -1,6 +1,7 @@
 import { decodeSummary, type TemperatureReading, type ThermalSummary } from './thermal.ts'
 
-type ChromaFilter = 'macos' | 'vertical'
+export type LiveChroma = 'direct' | 'macos' | 'vertical'
+type ChromaFilter = Exclude<LiveChroma, 'direct'>
 
 function isCoordinate(word: number): boolean {
   return word === 3 || word === 4 || word === 6 || word === 7
@@ -46,11 +47,13 @@ function combineReadings(readings: TemperatureReading[]): TemperatureReading {
 
 export function decodeLiveSummary(
   luma: Uint8Array, chroma: Uint8Array, subsampled: boolean,
-): ThermalSummary | undefined {
+): { summary: ThermalSummary; chroma: LiveChroma } | undefined {
   if (luma.length < 8 || chroma.length < 8 || luma[0] !== 255 || luma[1] !== 238) return
 
   if (chroma[0] === 255 && chroma[1] === 238 && (!subsampled || chroma[3] <= 3)) {
-    return decodeSummary(Array.from(chroma.subarray(0, 8), (byte, word) => luma[word] | (byte << 8)))
+    const summary = decodeSummary(Array.from(chroma.subarray(0, 8), (byte, word) => luma[word] | (byte << 8)))
+    if (summary) return { summary, chroma: 'direct' }
+    return
   }
 
   let filter: ChromaFilter
@@ -75,8 +78,11 @@ export function decodeLiveSummary(
   }
   if (summaries.length) {
     return {
-      hot: combineReadings(summaries.map((summary) => summary.hot)),
-      cold: combineReadings(summaries.map((summary) => summary.cold)),
+      summary: {
+        hot: combineReadings(summaries.map((summary) => summary.hot)),
+        cold: combineReadings(summaries.map((summary) => summary.cold)),
+      },
+      chroma: filter,
     }
   }
 }

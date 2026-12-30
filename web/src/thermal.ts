@@ -48,16 +48,20 @@ export function decodeSummary(words: ArrayLike<number>): ThermalSummary | undefi
   if (hot && cold) return { hot, cold }
 }
 
-function sensorRange(bytes: DataView): [number, number] | undefined {
+export function sensorRange(readCount: (index: number) => number, rowStep = 1): [number, number] | undefined {
   let low = 0xffff
   let high = 0
-  for (let row = 0; row < WIDTH * HEIGHT * 2; row += WIDTH * 2) {
-    const first = bytes.getUint16(row, true)
+  for (let row = 0; row < HEIGHT; row++) {
+    const start = row * WIDTH
+    const first = readCount(start)
     let uniform = true
-    for (let offset = row; offset < row + WIDTH * 2; offset += 2) {
-      const count = bytes.getUint16(offset, true)
-      low = Math.min(low, count)
-      high = Math.max(high, count)
+    const measure = row % rowStep === 0
+    for (let x = 0; x < WIDTH; x++) {
+      const count = readCount(start + x)
+      if (measure) {
+        low = Math.min(low, count)
+        high = Math.max(high, count)
+      }
       uniform &&= count === first
     }
     if (uniform && (first === 0 || first === 0x8080 || first === 0xffff)) return
@@ -83,20 +87,24 @@ export function decodeRawFrame(data: Uint8Array): ThermalFrame {
     estimateTemperature(x, y) {
       if (!summary || x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return
       if (!checkedRange) {
-        range = sensorRange(bytes)
+        range = sensorRange((index) => bytes.getUint16(index * 2, true))
         checkedRange = true
       }
       if (!range) return
       const [low, high] = range
       const count = bytes.getUint16((y * WIDTH + x) * 2, true)
-      const fraction = (count - low) / (high - low)
-      return celsius(summary.cold.code + fraction * (summary.hot.code - summary.cold.code))
+      return temperatureFromSensor(summary, count, low, high)
     },
   }
 }
 
 export function celsius(code: number): number {
   return code / 64 - 50
+}
+
+export function temperatureFromSensor(summary: ThermalSummary, count: number, low: number, high: number): number {
+  const fraction = Math.max(0, Math.min(1, (count - low) / (high - low)))
+  return celsius(summary.cold.code + fraction * (summary.hot.code - summary.cold.code))
 }
 
 export function temperatureLabel(value: number): string {

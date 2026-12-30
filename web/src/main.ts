@@ -145,7 +145,8 @@ function syncTemperatures(frame?: ThermalFrame) {
     if (mode === 'live') {
       const estimated = !!summary.hot.codeRange || !!summary.cold.codeRange
       const rangeNote = estimated ? 'Video conversion adds up to ±2 °C of uncertainty to min/max.' : 'Camera-reported range.'
-      temperatureNote.textContent = `${rangeNote} Pointer readings require a raw recording.`
+      const pointerNote = pointer.disabled ? 'This stream has no pointer readings.' : 'Pointer temperatures are estimated from sensor counts.'
+      temperatureNote.textContent = `${rangeNote} ${pointerNote}`
     } else {
       temperatureNote.textContent = ''
     }
