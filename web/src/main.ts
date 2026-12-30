@@ -5,7 +5,7 @@ import {
 } from './camera.ts'
 import { Preview, previewSize, type PreviewFrame, type ViewSettings } from './preview.ts'
 import {
-  decodeRawFrame, FRAME_BYTES, HEIGHT, PACKED_HEIGHT, readingLabel, sourcePoint, temperatureLabel, WIDTH,
+  celsius, decodeRawFrame, FRAME_BYTES, HEIGHT, PACKED_HEIGHT, readingLabel, sourcePoint, temperatureLabel, WIDTH,
   type Rotation, type ThermalFrame,
 } from './thermal.ts'
 
@@ -136,11 +136,21 @@ function syncTemperatures(frame?: ThermalFrame) {
   scale.checked = !scale.disabled && settings.scale
   pointer.checked = !pointer.disabled && settings.pointer
   if (summary) {
-    element('maximum').textContent = readingLabel(summary.hot)
-    element('minimum').textContent = readingLabel(summary.cold)
-    temperatureNote.textContent = ''
+    for (const [id, point] of [['maximum', summary.hot], ['minimum', summary.cold]] as const) {
+      const value = element(id)
+      value.textContent = readingLabel(point)
+      const range = point.codeRange?.map((code) => celsius(code).toFixed(1))
+      value.title = range ? `Possible range ${range[0]}–${range[1]} °C` : ''
+    }
+    if (mode === 'live') {
+      const estimated = !!summary.hot.codeRange || !!summary.cold.codeRange
+      const rangeNote = estimated ? 'Video conversion adds up to ±2 °C of uncertainty to min/max.' : 'Camera-reported range.'
+      temperatureNote.textContent = `${rangeNote} Pointer readings require a raw recording.`
+    } else {
+      temperatureNote.textContent = ''
+    }
   } else if (mode === 'live') {
-    temperatureNote.textContent = 'Open a raw recording for temperature readings.'
+    temperatureNote.textContent = 'Temperature summary unavailable in this camera stream.'
   } else if (mode === 'recording') {
     temperatureNote.textContent = 'No temperature summary for this frame.'
   } else {

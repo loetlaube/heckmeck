@@ -165,6 +165,7 @@ export class Preview {
     ctx.font = '6.5px ui-monospace, monospace'
     ctx.textBaseline = 'middle'
     const markers = ([[summary.hot, '#ffd28c'], [summary.cold, '#a7e9f9']] as const).flatMap(([point, color]) => {
+      if (point.x === undefined || point.y === undefined) return []
       const [x, y] = orientPoint(point.x, point.y, WIDTH, HEIGHT, settings.rotation, settings.mirror)
       const label = readingLabel(point)
       const labelWidth = ctx.measureText(label).width + 6
@@ -232,5 +233,5 @@ export class Preview {
 }
 
 function scaleLabel(reading: ThermalSummary['hot']): string {
-  return celsius(reading.code).toFixed(1)
+  return `${reading.codeRange ? '≈' : ''}${celsius(reading.code).toFixed(1)}`
 }

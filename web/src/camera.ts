@@ -1,5 +1,6 @@
+import { decodeLiveSummary } from './live-thermal.ts'
 import {
-  PACKED_HEIGHT, PREVIEW_FIRST_ROW, PREVIEW_ROWS,
+  DEVICE_MARKER_ROW, PACKED_HEIGHT, PREVIEW_FIRST_ROW, PREVIEW_ROWS, SUMMARY_ROW,
   unpackWebcamLuma, WIDTH, type ThermalFrame,
 } from './thermal.ts'
 
@@ -150,19 +151,42 @@ export class PackedPreviewReader {
     const frame = new VideoFrame(video, { timestamp })
     try {
       const visible = frame.visibleRect
+      const format = frame.format
       if (!visible || visible.width !== WIDTH || visible.height !== PACKED_HEIGHT ||
-          !['I420', 'I420A', 'I422', 'I444', 'NV12'].includes(frame.format ?? '')) return
+          !['I420', 'I420A', 'I422', 'I444', 'NV12'].includes(format ?? '')) return
+      const firstRow = DEVICE_MARKER_ROW - 1
       const options = {
-        rect: { x: visible.x, y: visible.y + PREVIEW_FIRST_ROW, width: WIDTH, height: PREVIEW_ROWS },
+        rect: { x: visible.x, y: visible.y + firstRow, width: WIDTH, height: SUMMARY_ROW + 2 - firstRow },
       }
       const size = frame.allocationSize(options)
       if (this.planarBuffer.length < size) this.planarBuffer = new Uint8Array(size)
-      const [plane] = await frame.copyTo(this.planarBuffer, options)
+      const buffer = this.planarBuffer
+      const [y, u, v] = await frame.copyTo(buffer, options)
+      const readLow = (x: number, row: number) => buffer[y.offset + (row - firstRow) * y.stride + x]
       const luma = unpackWebcamLuma(
-        (row, column) => this.planarBuffer[plane.offset + row * plane.stride + column],
+        (row, column) => readLow(column, PREVIEW_FIRST_ROW + row),
         this.luma,
       )
-      return { luma }
+      if (format === 'I444' || readLow(0, DEVICE_MARKER_ROW) !== 0xdd || readLow(1, DEVICE_MARKER_ROW) !== 0xbb) {
+        return { luma }
+      }
+
+      const readHigh = format === 'NV12'
+        ? (x: number, row: number) => buffer[u.offset + row * u.stride + x]
+        : (x: number, row: number) => {
+          const plane = x % 2 === 0 ? u : v
+          return buffer[plane.offset + row * plane.stride + (x >> 1)]
+        }
+      const subsampled = format !== 'I422'
+      const summaryRow = SUMMARY_ROW - firstRow
+      const chromaRow = subsampled ? summaryRow / 2 : summaryRow
+      const low = Uint8Array.from({ length: 8 }, (_, x) => readLow(x, SUMMARY_ROW))
+      const high = Uint8Array.from({ length: 8 }, (_, x) => readHigh(x, chromaRow))
+      if (high[0] === 128 && high[1] === 119) {
+        const padding = y.offset + (summaryRow + 1) * y.stride
+        if (buffer.subarray(padding, padding + 8).some((value) => value !== 0)) return { luma }
+      }
+      return { luma, summary: decodeLiveSummary(low, high, subsampled) }
     } finally {
       frame.close()
     }

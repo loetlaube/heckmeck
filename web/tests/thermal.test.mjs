@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { decodeLiveSummary } from '../src/live-thermal.ts'
 import {
   celsius, decodeRawFrame, FRAME_BYTES, HEIGHT, orientPoint, PALETTES, sourcePoint, unpackWebcamLuma, WIDTH,
 } from '../src/thermal.ts'
@@ -46,6 +47,38 @@ test('reconstructs both thermal rows separately from each browser luminance row'
       assert.equal(recovered[offset], luma[offset])
       assert.equal(recovered[offset + 1], Math.round((luma[offset] + next) / 2))
     }
+  }
+})
+
+test('recovers live temperature endpoints with their conversion uncertainty', () => {
+  for (let frameIndex = 0; frameIndex < 2; frameIndex++) {
+    const start = frameIndex * FRAME_BYTES
+    const frame = raw.subarray(start, start + FRAME_BYTES)
+    const native = decodeRawFrame(frame).summary
+    const luma = Uint8Array.from({ length: 8 }, (_, word) => frame[0x2a800 + word * 2])
+    const chroma = Uint8Array.from({ length: 8 }, (_, word) => frame[0x2a801 + word * 2])
+    assert.deepEqual(decodeLiveSummary(luma, chroma, false), native)
+    assert.deepEqual(decodeLiveSummary(luma, chroma, true), native)
+
+    const macos = chroma.map((byte, word) => word < 2 ? byte : (chroma[word - 2] + 3 * byte + 2) >> 2)
+    const vertical = chroma.map((byte) => (byte + 1) >> 1)
+    for (const converted of [macos, vertical]) {
+      const live = decodeLiveSummary(luma, converted, true)
+      assert.ok(live)
+      for (const endpoint of ['hot', 'cold']) {
+        const [low, high] = live[endpoint].codeRange ?? [live[endpoint].code, live[endpoint].code]
+        assert.ok(native[endpoint].code >= low && native[endpoint].code <= high)
+        assert.ok(high - low <= 256)
+        if (live[endpoint].x !== undefined) {
+          assert.equal(live[endpoint].x, native[endpoint].x)
+          assert.equal(live[endpoint].y, native[endpoint].y)
+        }
+      }
+    }
+
+    assert.equal(decodeLiveSummary(luma, new Uint8Array(8).fill(128), true), undefined)
+    luma[0] = 0
+    assert.equal(decodeLiveSummary(luma, macos, true), undefined)
   }
 })
 

@@ -43,6 +43,8 @@ Coordinates range from 0 to 1000 on each axis. Convert them to pixel indices wit
 
 The viewer displays the summary codes as Celsius using `code / 64 − 50`. For example, codes 4591 and 4226 give 21.7 °C and 16.0 °C to one decimal place, matching the temperature readouts captured in the same session. Per-pixel sensor counts require a separate calibration whose conversion is still unverified. The pointer tooltip estimates temperatures by mapping the sensor plane's count range linearly to the camera's latest reported temperature range. It omits the reading when the sensor plane has fill rows or a flat count range, or when the summary is unavailable.
 
+Chromium on macOS exposes the tested camera as 256×344 NV12. Luminance preserves the low bytes of the summary words on row 340. In that capture path, NV12 keeps the upper row's chroma and filters each channel horizontally with `round((previous + 3 × current) / 4)`. The first sample of each channel preserves its marker byte. The web decoder inverts the filter and checks the resulting codes and coordinates. When two high bytes are possible, the resulting temperatures differ by 4 °C. Heckmeck displays their midpoint as an estimate and omits markers whose positions are ambiguous.
+
 ## Capturing samples
 
 Use the [capture probe](../tools/capture.swift) to save native payloads independently of the viewer. The output is a concatenation of packed frames.

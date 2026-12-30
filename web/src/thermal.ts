@@ -4,8 +4,8 @@ export const PACKED_HEIGHT = 344
 export const FRAME_BYTES = WIDTH * PACKED_HEIGHT * 2
 export const PREVIEW_FIRST_ROW = 196
 export const PREVIEW_ROWS = HEIGHT / 2
-const DEVICE_MARKER_ROW = 193
-const SUMMARY_ROW = 340
+export const DEVICE_MARKER_ROW = 193
+export const SUMMARY_ROW = 340
 
 const DEVICE_OFFSET = DEVICE_MARKER_ROW * WIDTH * 2
 const LUMA_OFFSET = PREVIEW_FIRST_ROW * WIDTH * 2
@@ -15,9 +15,10 @@ export type Palette = 'iron' | 'gray'
 export type Rotation = 0 | 1 | 2 | 3
 
 export interface TemperatureReading {
-  x: number
-  y: number
+  x?: number
+  y?: number
   code: number
+  codeRange?: [number, number]
 }
 
 export interface ThermalSummary {
@@ -40,7 +41,7 @@ function temperaturePoint(code: number, x: number, y: number) {
   }
 }
 
-function decodeSummary(words: ArrayLike<number>): ThermalSummary | undefined {
+export function decodeSummary(words: ArrayLike<number>): ThermalSummary | undefined {
   if (words.length !== 8 || words[0] !== 0xffff || words[1] !== 0xeeee || words[2] === 0 || words[5] > words[2]) return
   const hot = temperaturePoint(words[2], words[3], words[4])
   const cold = temperaturePoint(words[5], words[6], words[7])
@@ -103,7 +104,7 @@ export function temperatureLabel(value: number): string {
 }
 
 export function readingLabel(reading: TemperatureReading): string {
-  return temperatureLabel(celsius(reading.code))
+  return `${reading.codeRange ? '≈ ' : ''}${temperatureLabel(celsius(reading.code))}`
 }
 
 // Each video row holds two thermal rows. The Y samples correspond to the even
