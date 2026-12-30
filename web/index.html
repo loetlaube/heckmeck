@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#131317" />
+    <meta name="description" content="A browser-based thermal preview for the HIKMICRO Mini2Plus V2." />
+    <link rel="icon" href="/assets/heckmeck.png" />
+    <title>Heckmeck – Thermal Preview</title>
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <div class="brand">
+          <img src="/assets/heckmeck.png" alt="" width="44" height="44" />
+          <span>Heckmeck</span>
+        </div>
+        <span class="source-status" id="source-status" data-state="idle" role="status">Loading sample</span>
+      </div>
+    </header>
+
+    <main class="shell">
+      <div class="page-heading">
+        <div>
+          <h1>Thermal preview</h1>
+          <p>HIKMICRO Mini2Plus V2</p>
+        </div>
+        <div class="actions">
+          <button type="button" class="button" id="open-recording">Open recording</button>
+          <button type="button" class="button primary" id="camera-action">Start camera</button>
+          <input type="file" id="recording-file" accept=".raw,application/octet-stream" hidden />
+        </div>
+      </div>
+
+      <p class="notice" id="notice" role="status" hidden></p>
+
+      <div class="workspace">
+        <section class="view-panel" aria-label="Preview">
+          <div class="panel-heading">
+            <div class="image-heading">
+              <h2 id="image-title">Sample recording</h2>
+              <p id="image-detail">Loading the bundled camera capture</p>
+            </div>
+            <div class="actions">
+              <button type="button" class="button compact" id="snapshot" disabled>Save PNG</button>
+              <button type="button" class="button compact" id="hide-controls"
+                      aria-controls="inspector" aria-expanded="true">Hide controls</button>
+            </div>
+          </div>
+          <div class="stage">
+            <div class="stage-inner">
+              <div class="image" id="image" hidden>
+                <canvas id="preview" role="img" aria-label="Thermal frame"></canvas>
+                <output class="pointer-reading" id="pointer-reading" hidden></output>
+              </div>
+              <p class="stage-message" id="stage-message">Loading preview…</p>
+            </div>
+          </div>
+          <div class="timeline" id="timeline" hidden>
+            <button class="step-button" id="previous-frame" type="button" aria-label="Previous frame">‹</button>
+            <div class="timeline-control">
+              <div class="timeline-label">
+                <label for="frame-index">Frame</label>
+                <output for="frame-index" id="frame-count"></output>
+              </div>
+              <input type="range" id="frame-index" min="1" max="1" value="1" />
+            </div>
+            <button class="step-button" id="next-frame" type="button" aria-label="Next frame">›</button>
+          </div>
+          <div class="live-detail" id="live-detail" hidden></div>
+        </section>
+
+        <aside class="inspector" id="inspector" aria-label="Preview controls">
+          <section class="inspector-section">
+            <h2>Camera input</h2>
+            <label class="field" for="device">
+              <span>Device</span>
+              <select id="device" aria-describedby="device-note"><option value="">Default camera</option></select>
+            </label>
+            <p class="device-note" id="device-note">Start the camera and allow access to list individual devices.</p>
+            <label class="field" for="camera-format">
+              <span>Format</span>
+              <select id="camera-format">
+                <option value="auto">Auto-detect</option>
+                <option value="webcam">Standard webcam</option>
+                <option value="packed">Mini2Plus V2 · 256×344</option>
+              </select>
+            </label>
+            <button class="text-button" type="button" id="load-sample" hidden>Load sample recording</button>
+          </section>
+
+          <section class="inspector-section">
+            <h2>Image</h2>
+            <fieldset class="palette-controls">
+              <legend>Palette</legend>
+              <div class="segmented">
+                <label><input type="radio" name="palette" value="iron" checked />Iron</label>
+                <label><input type="radio" name="palette" value="gray" />Gray</label>
+              </div>
+            </fieldset>
+            <div class="setting-row">
+              <span>Rotation</span>
+              <button type="button" class="rotate-button" id="rotate" aria-label="Rotate image 90 degrees clockwise">
+                <span aria-hidden="true">↻</span> <output id="angle">0°</output>
+              </button>
+            </div>
+            <label class="setting-row">Mirror image <input class="switch" id="mirror" type="checkbox" /></label>
+            <label class="setting-row">Temperature scale <input class="switch" id="show-scale" type="checkbox" aria-describedby="temperature-note" disabled /></label>
+            <label class="setting-row">Temperature at pointer <input class="switch" id="show-pointer" type="checkbox" aria-describedby="temperature-note" disabled /></label>
+          </section>
+
+          <section class="inspector-section temperature-section">
+            <h2>Temperatures</h2>
+            <dl class="temperatures" id="temperatures" hidden>
+              <div class="reading hot">
+                <dt>Maximum</dt>
+                <dd id="maximum"></dd>
+              </div>
+              <div class="reading cold">
+                <dt>Minimum</dt>
+                <dd id="minimum"></dd>
+              </div>
+            </dl>
+            <p class="temperature-note" id="temperature-note">Waiting for thermal data.</p>
+          </section>
+        </aside>
+      </div>
+    </main>
+    <button type="button" class="button restore-controls" id="restore-controls"
+            aria-controls="inspector" aria-expanded="false" hidden>Show controls</button>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

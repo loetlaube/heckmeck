@@ -8,8 +8,8 @@
 <h1 align="center">Heckmeck</h1>
 
 <p align="center">
-  A macOS thermal camera viewer for the <strong>HIKMICRO Mini2Plus V2</strong>.<br>
-  View live thermal video and temperatures in Celsius, or share the feed with OBS over Syphon.
+  A macOS and browser thermal camera viewer for the <strong>HIKMICRO Mini2Plus V2</strong>.<br>
+  Preview live video, inspect raw thermal recordings, and share the preview with OBS.
 </p>
 
 <p align="center">
@@ -17,7 +17,8 @@
 </p>
 
 <p align="center">
-  <a href="#build-and-run">Build and run</a> ·
+  <a href="#build-and-run">macOS</a> ·
+  <a href="#web-preview">Web preview</a> ·
   <a href="#obs-and-virtual-camera">Use with OBS</a> ·
   <a href="docs/camera-protocol.md">Camera protocol</a> ·
   <a href="LICENSE.md">MIT License</a>
@@ -68,11 +69,32 @@ For OBS Studio 33.0.3, select **OpenGL** under **Settings → Advanced → Video
 
 Live Preview and Syphon can run independently. They share one camera connection when both are on. If the camera is unplugged, Syphon stays visible in OBS and shows black until the camera reconnects. **Stop Syphon** removes the source.
 
+## Web preview
+
+Use Node.js 22.12 or later.
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+The Vite dev server prints the local URL and provides hot reloading. Run `npm run build` to produce the static site in `web/dist`, or `npm run preview` to serve the build locally. Camera access requires HTTPS or localhost. Recordings, snapshots, and camera processing stay in the browser.
+
+The app opens with a sample from the Mini2Plus V2. Click **Start camera** and allow camera access to use a webcam. **Auto-detect** tries the native 256×344 packed stream first and falls back to standard camera video when that mode is unavailable. Select **Mini2Plus V2 · 256×344** to require the packed stream, or **Standard webcam** for regular color video.
+
+The packed webcam preview uses the luminance samples that survive browser video conversion and interpolates the missing columns. Open a raw recording to see the camera-reported minimum and maximum, color scale, and estimated temperature at the pointer. A leading **≈** marks estimated readings. The app uses WebGL2 for thermal palettes with a Canvas 2D fallback. WebUSB cannot claim the camera’s protected USB Video Class interface from a normal webpage. [WebUSB interface protection](https://usb.spec.whatwg.org/#has-a-protected-interface-class)
+
+For OBS, click **Hide controls** to show the preview against black across the browser viewport. A pointer movement or tap briefly reveals **Show controls**. Press **Esc** to restore the controls from the keyboard. Capture the window or screen in OBS. Browser fullscreen can remove the browser’s own toolbar and tabs.
+
+Run `npm test` from `web` to check the decoder, palette, and orientation against the shared raw fixture.
+
 ## Project layout
 
 - [`crates/heckmeck-core`](crates/heckmeck-core) contains the portable frame decoder, palettes, and command-line renderer.
 - [`crates/heckmeck-bridge`](crates/heckmeck-bridge) exposes the decoder to the Swift app through a C interface.
 - [`macos`](macos) contains the SwiftUI app, native camera capture, Syphon output, and macOS recording test.
+- [`web`](web) contains the static TypeScript preview and its Vite build.
 - [`tests/fixtures`](tests/fixtures) holds recorded frames shared by the Rust and macOS tests. [`tools`](tools) contains build and capture scripts.
 
 ## Recordings and tests
